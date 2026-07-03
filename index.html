@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RALLY — 3D Table Tennis</title>
+<style>
+  /* ===================== PREMIUM MINIMAL UI ===================== */
+  :root{
+    --bg:#ece9e3; --ink:#1d2421; --muted:#6c7470; --line:rgba(29,36,33,.12);
+    --accent:#2f6e74; --accent2:#cc3b3b; --panel:rgba(255,255,255,.72);
+    --shadow:0 18px 60px rgba(20,30,28,.22);
+  }
+  *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+    font-family:'Inter',system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;}
+  #app{position:fixed;inset:0}
+  canvas{display:block;width:100%;height:100%}
+
+  /* Layered overlays */
+  .layer{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    padding:28px;z-index:5;pointer-events:none}
+  .layer.show{pointer-events:auto}
+  .layer:not(.show){opacity:0;visibility:hidden;transition:opacity .35s ease}
+  .layer.show{opacity:1;visibility:visible;transition:opacity .35s ease}
+  .glass{background:var(--panel);backdrop-filter:blur(18px) saturate(1.2);
+    -webkit-backdrop-filter:blur(18px) saturate(1.2);border:1px solid var(--line);
+    border-radius:22px;box-shadow:var(--shadow)}
+
+  /* Menu card */
+  .card{width:min(760px,94vw);padding:40px 44px;text-align:center}
+  .brand{font-size:13px;letter-spacing:.5em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+  h1.title{font-size:clamp(48px,9vw,104px);line-height:.92;margin:0 0 6px;font-weight:800;letter-spacing:-.03em}
+  .tag{color:var(--muted);margin:0 0 30px;font-size:15px}
+  .section-label{font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:var(--muted);
+    margin:26px 0 12px;text-align:left}
+
+  .opts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .opt{cursor:pointer;border:1px solid var(--line);border-radius:14px;padding:16px 12px;
+    background:rgba(255,255,255,.5);transition:.18s;text-align:center;user-select:none}
+  .opt:hover{transform:translateY(-2px);border-color:rgba(47,110,116,.5)}
+  .opt.sel{border-color:var(--accent);background:rgba(47,110,116,.10);box-shadow:0 0 0 2px rgba(47,110,116,.18) inset}
+  .opt .name{font-weight:700;font-size:16px}
+  .opt .desc{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.35}
+
+  /* Paddle customization stat bars */
+  .stats{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+  .stat{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted)}
+  .stat span{width:46px;text-align:left;text-transform:uppercase;letter-spacing:.08em}
+  .bar{flex:1;height:5px;border-radius:4px;background:rgba(29,36,33,.10);overflow:hidden}
+  .bar > i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+
+  .btn{pointer-events:auto;cursor:pointer;border:none;border-radius:14px;padding:16px 30px;
+    font-size:16px;font-weight:700;letter-spacing:.02em;color:#fff;background:var(--ink);
+    transition:.18s;margin-top:30px}
+  .btn:hover{transform:translateY(-2px);box-shadow:0 12px 30px rgba(20,30,28,.28)}
+  .btn.accent{background:var(--accent)}
+  .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  .row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+
+  /* HUD */
+  #hud{position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;transition:opacity .4s}
+  #hud.show{opacity:1}
+  .score{position:absolute;top:26px;left:50%;transform:translateX(-50%);display:flex;
+    align-items:stretch;gap:0;border-radius:16px;overflow:hidden;box-shadow:var(--shadow);
+    border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(14px)}
+  .score .side{padding:10px 22px;text-align:center;min-width:108px}
+  .score .side .lbl{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted)}
+  .score .side .num{font-size:38px;font-weight:800;line-height:1;margin-top:2px}
+  .score .mid{width:1px;background:var(--line)}
+  .score .side.you .num{color:var(--accent)}
+  .score .side.cpu .num{color:var(--accent2)}
+  .serve-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--muted);
+    margin-left:6px;vertical-align:middle;opacity:.25}
+  .serve-dot.on{opacity:1;background:var(--accent)}
+
+  /* Power meter */
+  .power{position:absolute;bottom:34px;left:50%;transform:translateX(-50%);width:280px;
+    text-align:center}
+  .power .ptrack{height:10px;border-radius:6px;background:rgba(29,36,33,.12);overflow:hidden;
+    border:1px solid var(--line)}
+  .power .pfill{height:100%;width:0%;border-radius:6px;
+    background:linear-gradient(90deg,#2f6e74,#9bbf52,#e0a82e,#cc3b3b)}
+  .power .plabel{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);margin-top:7px}
+
+  /* Spin indicator */
+  .spin{position:absolute;bottom:30px;right:34px;width:96px;height:96px;border-radius:50%;
+    background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(12px);
+    box-shadow:var(--shadow);display:flex;align-items:center;justify-content:center}
+  .spin svg{width:100%;height:100%}
+  .spin .stext{position:absolute;bottom:-20px;left:0;right:0;text-align:center;font-size:10px;
+    letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+  .hint{position:absolute;bottom:34px;left:34px;font-size:12px;color:var(--muted);max-width:220px;line-height:1.5}
+  .hint b{color:var(--ink)}
+
+  .toast{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(.9);
+    font-size:clamp(40px,8vw,86px);font-weight:800;letter-spacing:-.02em;color:var(--ink);
+    opacity:0;transition:.3s;text-shadow:0 10px 40px rgba(0,0,0,.12);pointer-events:none}
+  .toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  .toast.pt{color:var(--accent)} .toast.lose{color:var(--accent2)}
+
+  .corner{position:absolute;top:24px;left:26px;font-size:12px;letter-spacing:.32em;
+    text-transform:uppercase;color:var(--muted);pointer-events:none}
+  .pausebtn{position:absolute;top:22px;right:26px;pointer-events:auto;cursor:pointer;
+    width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--panel);
+    backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;font-size:16px}
+  .big{font-size:clamp(40px,7vw,76px);font-weight:800;letter-spacing:-.02em;margin:0 0 6px}
+  .sub{color:var(--muted);margin:0 0 24px;font-size:16px}
+  #loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    z-index:9;background:var(--bg);color:var(--muted);font-size:13px;letter-spacing:.3em;text-transform:uppercase}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="loading">Loading RALLY…</div>
+
+<!-- ============ MAIN MENU ============ -->
+<div class="layer show" id="menu">
+  <div class="glass card">
+    <p class="brand">Three.js · Table Tennis</p>
+    <h1 class="title">RALLY</h1>
+    <p class="tag">A premium, physics-driven ping pong duel. Line up · charge · rip the spin.</p>
+
+    <div class="section-label">Difficulty</div>
+    <div class="opts" id="diffOpts">
+      <div class="opt sel" data-diff="rookie"><div class="name">Rookie</div><div class="desc">Forgiving. Slow returns, big reach.</div></div>
+      <div class="opt" data-diff="pro"><div class="name">Pro</div><div class="desc">Sharp returns and real placement.</div></div>
+      <div class="opt" data-diff="master"><div class="name">Master</div><div class="desc">Ruthless. Smashes &amp; heavy spin.</div></div>
+    </div>
+
+    <div class="section-label">Paddle</div>
+    <div class="opts" id="paddleOpts"></div>
+
+    <button class="btn accent" id="playBtn">Start Match ↵</button>
+  </div>
+</div>
+
+<!-- ============ PAUSE ============ -->
+<div class="layer" id="pause">
+  <div class="glass card" style="max-width:440px">
+    <h1 class="title" style="font-size:54px">Paused</h1>
+    <p class="tag">Take a breath.</p>
+    <div class="row">
+      <button class="btn accent" id="resumeBtn">Resume</button>
+      <button class="btn ghost" id="quitBtn">Main Menu</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ END ============ -->
+<div class="layer" id="end">
+  <div class="glass card" style="max-width:480px">
+    <p class="brand" id="endBrand">Match Over</p>
+    <h1 class="big" id="endTitle">You Win</h1>
+    <p class="sub" id="endScore">11 — 7</p>
+    <div class="row">
+      <button class="btn accent" id="rematchBtn">Rematch</button>
+      <button class="btn ghost" id="menuBtn">Main Menu</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ HUD ============ -->
+<div id="hud">
+  <div class="corner">RALLY</div>
+  <div class="pausebtn" id="pauseBtn">II</div>
+  <div class="score">
+    <div class="side you"><div class="lbl">You <span class="serve-dot" id="dotYou"></span></div><div class="num" id="scoreYou">0</div></div>
+    <div class="mid"></div>
+    <div class="side cpu"><div class="lbl"><span class="serve-dot" id="dotCpu"></span> CPU</div><div class="num" id="scoreCpu">0</div></div>
+  </div>
+  <div class="power">
+    <div class="ptrack"><div class="pfill" id="pfill"></div></div>
+    <div class="plabel" id="plabel">Hold to charge</div>
+  </div>
+  <div class="spin">
+    <svg viewBox="0 0 100 100"><g id="spinG">
+      <circle cx="50" cy="50" r="30" fill="none" stroke="rgba(29,36,33,.15)" stroke-width="2"/>
+      <path id="spinArrow" d="M50 22 L50 78" stroke="#2f6e74" stroke-width="4" stroke-linecap="round"/>
+      <circle id="spinHead" cx="50" cy="22" r="5" fill="#2f6e74"/>
+    </g></svg>
+    <div class="stext" id="spinText">No spin</div>
+  </div>
+  <div class="hint"><b>Move mouse</b> to position paddle · <b>Hold click</b> to charge · <b>Release</b> at the ball · swipe <b>up</b>=topspin, <b>down</b>=backspin, <b>sideways</b>=sidespin · <b>P</b> pause</div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<!-- Three.js via import map (CDN, no build step) -->
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+/* ============================================================================
+   RALLY — 3D Table Tennis  (Three.js)
+   Single-file game. Custom, tunable physics. Projectile-targeted shots make
+   rallies reliable & fun, while spin (Magnus + bounce coupling) adds depth.
+   ============================================================================ */
+import * as THREE from 'three';
+
+/* ----------------------------------------------------------------------------
+   TUNING — tweak everything here. Units are roughly meters / seconds.
+---------------------------------------------------------------------------- */
+const TUNE = {
+  GRAVITY: 9.81,            // downward accel
+  AIR_DRAG: 0.05,           // velocity damping per second
+  MAGNUS: 0.42,             // strength of spin-induced curve (omega x v)
+  SPIN_DECAY: 0.6,          // how fast spin bleeds off per second
+  RESTITUTION: 0.74,        // table bounce energy retention (vertical)
+  TABLE_FRICTION: 0.62,     // tangential retention on bounce
+  SPIN_TO_SPEED: 0.55,      // how much spin kicks tangential velocity at bounce
+  BOUNCE_TO_SPIN: 0.18,     // bounce converts tangential vel into new spin
+
+  // Table dimensions (full ITTF-ish, scaled to feel good on camera)
+  TABLE_W: 1.525,           // width (x)
+  TABLE_L: 2.74,            // length (z)
+  TABLE_H: 0.76,            // height of playing surface
+  NET_H: 0.1525,
+  BALL_R: 0.05,             // slightly enlarged for visibility
+
+  PLAYER_Z: 1.30,           // player paddle plane
+  AI_Z: -1.30,              // ai paddle plane
+  PADDLE_REACH_X: 0.30,     // horizontal contact tolerance
+  PADDLE_REACH_Y: 0.34,     // vertical contact tolerance
+
+  // Shot shaping (projectile targeting => reliable landings)
+  BASE_FLIGHT: 0.62,        // seconds of flight for a soft shot
+  POWER_FLIGHT: 0.26,       // flight time reduced by this * power (faster=flatter)
+  AIM_X_GAIN: 0.9,          // mouse swipe -> lateral placement
+  SIDESPIN_GAIN: 9.0,       // mouse swipe x -> sidespin omega
+  TOPSPIN_GAIN: 11.0,       // mouse swipe y -> top/back spin omega
+  SMASH_HEIGHT: 0.30,       // ball this far above table => smash eligible
+
+  CHARGE_RATE: 1.6,         // power gained per second while holding
+  HIT_COOLDOWN: 0.18,       // min seconds between player contacts
+
+  WIN_SCORE: 11,
+  WIN_BY: 2,
+  SERVE_SWITCH: 2,          // change server every N points
+};
+
+// Paddle archetypes (customization). Multipliers applied to shots.
+const PADDLES = {
+  balanced:{ name:'Balanced', power:1.0, spin:1.0, speed:1.0, control:1.0, color:0xcc3b3b,
+    stats:{Power:60,Spin:60,Speed:60,Control:60} },
+  spin:    { name:'Spin',     power:0.9, spin:1.45, speed:0.95, control:1.05, color:0x6f3bcc,
+    stats:{Power:45,Spin:92,Speed:55,Control:70} },
+  power:   { name:'Power',    power:1.4, spin:0.85, speed:0.9, control:0.85, color:0xd06a1f,
+    stats:{Power:95,Spin:48,Speed:50,Control:45} },
+  speed:   { name:'Speed',    power:1.0, spin:0.95, speed:1.4, control:1.0, color:0x1f9bd0,
+    stats:{Power:58,Spin:55,Speed:95,Control:62} },
+};
+
+// AI difficulty profiles
+const DIFF = {
+  rookie:{ track:3.2, reach:0.46, miss:0.30, power:0.55, spin:0.4, smash:0.0, error:0.42, react:0.22 },
+  pro:   { track:6.5, reach:0.34, miss:0.10, power:0.85, spin:0.85, smash:0.25, error:0.18, react:0.10 },
+  master:{ track:11.0,reach:0.30, miss:0.02, power:1.15, spin:1.2, smash:0.6, error:0.06, react:0.04 },
+};
+
+/* ----------------------------------------------------------------------------
+   AUDIO — Web Audio synth (no asset files). Simple, snappy SFX.
+---------------------------------------------------------------------------- */
+const SFX = (()=>{
+  let ctx=null; let muted=false;
+  const ensure=()=>{ if(!ctx) ctx=new (window.AudioContext||window.webkitAudioContext)(); if(ctx.state==='suspended') ctx.resume(); return ctx; };
+  const blip=(freq=440,dur=0.08,type='sine',gain=0.18,glideTo=null)=>{
+    if(muted) return; const c=ensure(); const t=c.currentTime;
+    const o=c.createOscillator(); const g=c.createGain();
+    o.type=type; o.frequency.setValueAtTime(freq,t);
+    if(glideTo) o.frequency.exponentialRampToValueAtTime(glideTo,t+dur);
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(gain,t+0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t+dur+0.02);
+  };
+  return {
+    resume:ensure,
+    setMuted:m=>muted=m,
+    paddle:(power=0.5)=>blip(220+power*260,0.07,'triangle',0.22),
+    bounce:()=>blip(600,0.05,'sine',0.12,420),
+    net:()=>blip(140,0.12,'sawtooth',0.12,90),
+    serve:()=>blip(330,0.09,'triangle',0.2,520),
+    point:()=>{blip(523,0.1,'sine',0.18);setTimeout(()=>blip(784,0.14,'sine',0.18),90);},
+    lose:()=>{blip(300,0.12,'sine',0.16);setTimeout(()=>blip(200,0.18,'sine',0.16),100);},
+    win:()=>{[523,659,784,1046].forEach((f,i)=>setTimeout(()=>blip(f,0.16,'triangle',0.2),i*110));},
+  };
+})();
+
+/* ----------------------------------------------------------------------------
+   RENDERER / SCENE / CAMERA
+---------------------------------------------------------------------------- */
+const app=document.getElementById('app');
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.02;
+app.appendChild(renderer.domElement);
+
+const scene=new THREE.Scene();
+const BG=new THREE.Color(0xece9e3);
+scene.background=BG;
+scene.fog=new THREE.Fog(0xece9e3,7,22);
+
+const camera=new THREE.PerspectiveCamera(52,window.innerWidth/window.innerHeight,0.1,100);
+const camBase=new THREE.Vector3(0, TUNE.TABLE_H+1.15, TUNE.PLAYER_Z+1.75);
+const camLook=new THREE.Vector3(0, TUNE.TABLE_H+0.18, -0.1);
+camera.position.copy(camBase);
+camera.lookAt(camLook);
+
+/* ----------------------------------------------------------------------------
+   LIGHTING — soft studio feel
+---------------------------------------------------------------------------- */
+scene.add(new THREE.HemisphereLight(0xffffff,0x9a958c,0.85));
+scene.add(new THREE.AmbientLight(0xffffff,0.18));
+const key=new THREE.DirectionalLight(0xffffff,1.15);
+key.position.set(2.5,6,3.5);
+key.castShadow=true;
+key.shadow.mapSize.set(2048,2048);
+key.shadow.camera.near=1; key.shadow.camera.far=20;
+key.shadow.camera.left=-4; key.shadow.camera.right=4;
+key.shadow.camera.top=4; key.shadow.camera.bottom=-4;
+key.shadow.bias=-0.0004; key.shadow.radius=6;
+scene.add(key);
+const fill=new THREE.DirectionalLight(0xcfe2e0,0.35); fill.position.set(-4,3,-2); scene.add(fill);
+const rim=new THREE.PointLight(0xffffff,0.5,18); rim.position.set(0,3.2,-4); scene.add(rim);
+
+/* ----------------------------------------------------------------------------
+   ENVIRONMENT — ground + abstract neutral decor (cylinders, spheres, arches)
+---------------------------------------------------------------------------- */
+const ground=new THREE.Mesh(
+  new THREE.CircleGeometry(26,64),
+  new THREE.MeshStandardMaterial({color:0xdedacf,roughness:0.95,metalness:0.0})
+);
+ground.rotation.x=-Math.PI/2; ground.position.y=0; ground.receiveShadow=true;
+scene.add(ground);
+
+function decorMat(c){return new THREE.MeshStandardMaterial({color:c,roughness:0.82,metalness:0.05});}
+const decor=new THREE.Group(); scene.add(decor);
+function addCyl(x,z,r,h,c){const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,40),decorMat(c));
+  m.position.set(x,h/2,z);m.castShadow=true;m.receiveShadow=true;decor.add(m);return m;}
+function addSphere(x,y,z,r,c){const m=new THREE.Mesh(new THREE.SphereGeometry(r,40,28),decorMat(c));
+  m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;decor.add(m);return m;}
+function addArch(x,z,R,tube,c,ry){const m=new THREE.Mesh(
+  new THREE.TorusGeometry(R,tube,24,60,Math.PI),decorMat(c));
+  m.position.set(x,0,z);m.rotation.y=ry||0;m.castShadow=true;m.receiveShadow=true;decor.add(m);return m;}
+// neutral palette decor scattered behind/around the court
+addCyl(-4.6,-3.2,0.55,3.4,0xcfc9bd);
+addCyl(4.9,-2.4,0.4,2.2,0xbfb8aa);
+addCyl(-3.4,3.8,0.32,1.5,0xc7c0b2);
+addCyl(3.9,3.4,0.6,2.7,0xd2ccbf);
+addSphere(-5.2,0.9,1.2,0.9,0xc2bbad);
+addSphere(5.4,0.7,0.4,0.7,0xb8b1a2);
+addSphere(-2.2,0.45,-4.6,0.45,0xcac3b5);
+addArch(0,-5.4,2.6,0.16,0x9aa6a0,0);
+addArch(-5.8,-0.4,1.7,0.12,0xc7c0b2,Math.PI/2);
+addArch(5.8,-1.2,1.9,0.12,0xc7c0b2,-Math.PI/2);
+
+/* ----------------------------------------------------------------------------
+   TABLE + NET + LEGS
+---------------------------------------------------------------------------- */
+const W=TUNE.TABLE_W, L=TUNE.TABLE_L, H=TUNE.TABLE_H;
+const halfW=W/2, halfL=L/2, top=H;
+const tableGroup=new THREE.Group(); scene.add(tableGroup);
+
+const topMat=new THREE.MeshStandardMaterial({color:0x2f6e74,roughness:0.55,metalness:0.05});
+const surface=new THREE.Mesh(new THREE.BoxGeometry(W,0.05,L),topMat);
+surface.position.set(0,H-0.025,0); surface.castShadow=true; surface.receiveShadow=true;
+tableGroup.add(surface);
+
+// white boundary + center lines (thin boxes sitting on the surface)
+function line(w,l,x,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,0.006,l),
+  new THREE.MeshStandardMaterial({color:0xf4f2ec,roughness:0.6}));
+  m.position.set(x,H+0.004,z);m.receiveShadow=true;tableGroup.add(m);}
+const lw=0.02;
+line(W,lw,0,halfL-0.01); line(W,lw,0,-halfL+0.01);
+line(lw,L,halfW-0.01,0); line(lw,L,-halfW+0.01,0);
+line(lw,L,0,0); // center line
+
+// legs
+const legMat=new THREE.MeshStandardMaterial({color:0x2a2f2d,roughness:0.5,metalness:0.2});
+[[halfW-0.12,halfL-0.12],[-halfW+0.12,halfL-0.12],[halfW-0.12,-halfL+0.12],[-halfW+0.12,-halfL+0.12]]
+.forEach(([x,z])=>{const leg=new THREE.Mesh(new THREE.BoxGeometry(0.07,H,0.07),legMat);
+  leg.position.set(x,H/2,z);leg.castShadow=true;tableGroup.add(leg);});
+
+// net (translucent) + white tape on top
+const net=new THREE.Mesh(new THREE.BoxGeometry(W+0.06,TUNE.NET_H,0.012),
+  new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:0.28,roughness:0.9,side:THREE.DoubleSide}));
+net.position.set(0,H+TUNE.NET_H/2,0); tableGroup.add(net);
+const tape=new THREE.Mesh(new THREE.BoxGeometry(W+0.06,0.012,0.02),
+  new THREE.MeshStandardMaterial({color:0xf4f2ec}));
+tape.position.set(0,H+TUNE.NET_H,0); tableGroup.add(tape);
+
+/* ----------------------------------------------------------------------------
+   PADDLES
+---------------------------------------------------------------------------- */
+function makePaddle(color){
+  const g=new THREE.Group();
+  const blade=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.16,0.022,40),
+    new THREE.MeshStandardMaterial({color,roughness:0.45,metalness:0.05}));
+  blade.rotation.x=Math.PI/2; blade.castShadow=true; g.add(blade);
+  const rim=new THREE.Mesh(new THREE.TorusGeometry(0.16,0.012,16,40),
+    new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.6}));
+  rim.rotation.x=Math.PI/2; g.add(rim);
+  const handle=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.13,0.03),
+    new THREE.MeshStandardMaterial({color:0x8a6b4a,roughness:0.7}));
+  handle.position.y=-0.21; handle.castShadow=true; g.add(handle);
+  return g;
+}
+let playerPaddle=makePaddle(PADDLES.balanced.color);
+scene.add(playerPaddle);
+const aiPaddle=makePaddle(0x2a2f2d);
+scene.add(aiPaddle);
+aiPaddle.position.set(0,H+0.18,TUNE.AI_Z);
+
+/* ----------------------------------------------------------------------------
+   BALL + TRAIL
+---------------------------------------------------------------------------- */
+const ball=new THREE.Mesh(new THREE.SphereGeometry(TUNE.BALL_R,28,20),
+  new THREE.MeshStandardMaterial({color:0xfff6e2,roughness:0.35,emissive:0x332b18,emissiveIntensity:0.25}));
+ball.castShadow=true; scene.add(ball);
+// soft contact shadow blob under the ball
+const blob=new THREE.Mesh(new THREE.CircleGeometry(TUNE.BALL_R*1.6,24),
+  new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.18}));
+blob.rotation.x=-Math.PI/2; scene.add(blob);
+
+// Ball trail: pool of fading spheres
+const TRAIL_N=18;
+const trail=[];
+for(let i=0;i<TRAIL_N;i++){
+  const t=new THREE.Mesh(new THREE.SphereGeometry(TUNE.BALL_R*0.85,12,10),
+    new THREE.MeshBasicMaterial({color:0xffd9a0,transparent:true,opacity:0}));
+  scene.add(t); trail.push(t);
+}
+let trailHead=0;
+
+/* ----------------------------------------------------------------------------
+   PARTICLES — spark burst on hits (Points with per-particle velocity/life)
+---------------------------------------------------------------------------- */
+const P_MAX=160;
+const pPos=new Float32Array(P_MAX*3);
+const pCol=new Float32Array(P_MAX*3);
+const pVel=new Float32Array(P_MAX*3);
+const pLife=new Float32Array(P_MAX);
+const pGeo=new THREE.BufferGeometry();
+pGeo.setAttribute('position',new THREE.BufferAttribute(pPos,3));
+pGeo.setAttribute('color',new THREE.BufferAttribute(pCol,3));
+const pMat=new THREE.PointsMaterial({size:0.05,vertexColors:true,transparent:true,opacity:0.95,
+  depthWrite:false,blending:THREE.AdditiveBlending});
+const points=new THREE.Points(pGeo,pMat); scene.add(points);
+let pCursor=0;
+function spawnSparks(pos,color,count=18,spread=2.2){
+  const c=new THREE.Color(color);
+  for(let i=0;i<count;i++){
+    const idx=pCursor%P_MAX; pCursor++;
+    pPos[idx*3]=pos.x; pPos[idx*3+1]=pos.y; pPos[idx*3+2]=pos.z;
+    pVel[idx*3]=(Math.random()-0.5)*spread;
+    pVel[idx*3+1]=Math.random()*spread*0.9+0.4;
+    pVel[idx*3+2]=(Math.random()-0.5)*spread;
+    pCol[idx*3]=c.r; pCol[idx*3+1]=c.g; pCol[idx*3+2]=c.b;
+    pLife[idx]=0.5+Math.random()*0.3;
+  }
+  pGeo.attributes.color.needsUpdate=true;
+}
+function updateParticles(dt){
+  for(let i=0;i<P_MAX;i++){
+    if(pLife[i]>0){
+      pLife[i]-=dt;
+      pVel[i*3+1]-=6*dt; // gravity on sparks
+      pPos[i*3]+=pVel[i*3]*dt;
+      pPos[i*3+1]+=pVel[i*3+1]*dt;
+      pPos[i*3+2]+=pVel[i*3+2]*dt;
+      if(pLife[i]<0){ pPos[i*3+1]=-999; }
+    } else { pPos[i*3+1]=-999; }
+  }
+  pGeo.attributes.position.needsUpdate=true;
+}
+
+/* ----------------------------------------------------------------------------
+   GAME STATE
+---------------------------------------------------------------------------- */
+const STATE={MENU:'menu',SERVE:'serve',RALLY:'rally',POINT:'point',END:'end',PAUSE:'pause'};
+const G={
+  state:STATE.MENU,
+  diff:'rookie',
+  paddle:'balanced',
+  scoreYou:0, scoreCpu:0,
+  server:'you',           // who serves this point
+  pointCount:0,
+  lastHitBy:null,         // 'you' | 'cpu'
+  legalBounce:false,      // ball bounced on receiver side after last hit?
+  receiver:null,
+  hitCooldown:0,
+  aiReact:0,
+  spinLabel:'No spin', spinVec:new THREE.Vector2(0,0),
+  resolved:false,
+  paused:false,
+};
+
+// Ball physics vectors
+const bPos=new THREE.Vector3();
+const bVel=new THREE.Vector3();
+const bSpin=new THREE.Vector3(); // angular-ish vector used for Magnus + bounce
+
+// Player paddle target (from input) and motion tracking for swing velocity
+const paddleTarget=new THREE.Vector3(0,H+0.2,TUNE.PLAYER_Z);
+const paddlePrev=new THREE.Vector3(0,H+0.2,TUNE.PLAYER_Z);
+const paddleVel=new THREE.Vector3();
+let charging=false, charge=0, mouseNX=0, mouseNY=0;
+let wasd={f:0,b:0,l:0,r:0};
+
+/* ----------------------------------------------------------------------------
+   INPUT
+---------------------------------------------------------------------------- */
+window.addEventListener('mousemove',e=>{
+  mouseNX=(e.clientX/window.innerWidth)*2-1;
+  mouseNY=(e.clientY/window.innerHeight)*2-1;
+});
+renderer.domElement.addEventListener('mousedown',()=>{ SFX.resume();
+  if(G.state===STATE.RALLY||G.state===STATE.SERVE){ charging=true; }
+});
+window.addEventListener('mouseup',()=>{
+  if(!charging) return; charging=false;
+  if(G.state===STATE.SERVE && G.server==='you'){ doServe(); }
+  // during rally, release simply ends charging; contact uses stored charge
+});
+window.addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  if(k==='w') wasd.f=1; if(k==='s') wasd.b=1; if(k==='a') wasd.l=1; if(k==='d') wasd.r=1;
+  if(k==='p'||k==='escape'){ if(G.state===STATE.RALLY||G.state===STATE.SERVE) togglePause(); else if(G.paused) togglePause(); }
+  if(k===' '){ if(G.state===STATE.SERVE&&G.server==='you'){ charge=0.7; doServe(); } }
+  if(k==='enter'&&G.state===STATE.MENU) startMatch();
+  if(k==='r'&&G.state===STATE.END) rematch();
+});
+window.addEventListener('keyup',e=>{
+  const k=e.key.toLowerCase();
+  if(k==='w') wasd.f=0; if(k==='s') wasd.b=0; if(k==='a') wasd.l=0; if(k==='d') wasd.r=0;
+});
+
+/* ----------------------------------------------------------------------------
+   UI WIRING
+---------------------------------------------------------------------------- */
+const el=id=>document.getElementById(id);
+const menu=el('menu'), pauseL=el('pause'), endL=el('end'), hud=el('hud');
+
+// difficulty select
+el('diffOpts').querySelectorAll('.opt').forEach(o=>o.addEventListener('click',()=>{
+  el('diffOpts').querySelectorAll('.opt').forEach(x=>x.classList.remove('sel'));
+  o.classList.add('sel'); G.diff=o.dataset.diff;
+}));
+// paddle select (built dynamically with stat bars)
+const pOpts=el('paddleOpts');
+Object.entries(PADDLES).forEach(([key,p],i)=>{
+  const d=document.createElement('div');
+  d.className='opt'+(key==='balanced'?' sel':''); d.dataset.paddle=key;
+  const bars=Object.entries(p.stats).map(([s,v])=>
+    `<div class="stat"><span>${s.slice(0,4)}</span><div class="bar"><i style="width:${v}%"></i></div></div>`).join('');
+  d.innerHTML=`<div class="name">${p.name}</div><div class="stats">${bars}</div>`;
+  d.addEventListener('click',()=>{ pOpts.querySelectorAll('.opt').forEach(x=>x.classList.remove('sel'));
+    d.classList.add('sel'); G.paddle=key; });
+  pOpts.appendChild(d);
+});
+el('playBtn').addEventListener('click',startMatch);
+el('resumeBtn').addEventListener('click',togglePause);
+el('quitBtn').addEventListener('click',()=>{ G.paused=false; pauseL.classList.remove('show'); toMenu(); });
+el('pauseBtn').addEventListener('click',togglePause);
+el('rematchBtn').addEventListener('click',rematch);
+el('menuBtn').addEventListener('click',toMenu);
+
+function showLayer(node,on){ node.classList.toggle('show',on); }
+function toMenu(){
+  G.state=STATE.MENU; G.paused=false;
+  showLayer(menu,true); showLayer(endL,false); showLayer(pauseL,false);
+  hud.classList.remove('show');
+}
+function togglePause(){
+  if(G.paused){ G.paused=false; G.state=STATE._resume||STATE.RALLY; showLayer(pauseL,false); }
+  else { G.paused=true; STATE._resume=G.state; G.state=STATE.PAUSE; showLayer(pauseL,true); }
+}
+
+/* ----------------------------------------------------------------------------
+   MATCH FLOW
+---------------------------------------------------------------------------- */
+function startMatch(){
+  SFX.resume();
+  // rebuild player paddle in chosen color
+  scene.remove(playerPaddle);
+  playerPaddle=makePaddle(PADDLES[G.paddle].color);
+  scene.add(playerPaddle);
+  G.scoreYou=0; G.scoreCpu=0; G.pointCount=0; G.server='you';
+  updateScore();
+  showLayer(menu,false); showLayer(endL,false);
+  hud.classList.add('show');
+  beginServe();
+}
+function rematch(){ showLayer(endL,false); startMatch(); }
+
+function beginServe(){
+  G.state=STATE.SERVE; G.resolved=false;
+  G.lastHitBy=null; G.legalBounce=false; G.receiver=null;
+  bSpin.set(0,0,0); bVel.set(0,0,0); charge=0;
+  G.spinLabel='No spin'; G.spinVec.set(0,0);
+  updateServeDots();
+  if(G.server==='you'){
+    el('plabel').textContent='Hold & release to serve';
+  } else {
+    el('plabel').textContent='CPU serving…';
+    // ball rests on AI paddle, auto-serve after a beat
+    setTimeout(()=>{ if(G.state===STATE.SERVE&&G.server==='cpu') aiServe(); }, 700+Math.random()*400);
+  }
+}
+
+function doServe(){
+  // Launch from player paddle toward opponent (arcade serve).
+  const from=playerPaddle.position.clone();
+  bPos.copy(from); bPos.y+=TUNE.BALL_R+0.02;
+  const power=Math.min(charge,1)*0.6+0.35;
+  aimedShot(from,'you',{power,depth:-0.55,spinX:G.spinVec.y*0.4,spinY:G.spinVec.x*0.4});
+  G.state=STATE.RALLY; G.lastHitBy='you'; G.receiver='cpu'; G.legalBounce=false;
+  SFX.serve(); spawnSparks(bPos,0x9bbf52,14);
+  charge=0;
+}
+function aiServe(){
+  bPos.set(aiPaddle.position.x, aiPaddle.position.y+TUNE.BALL_R+0.02, aiPaddle.position.z);
+  const from=bPos.clone();
+  aimedShotTo(from, new THREE.Vector3((Math.random()-0.5)*halfW, top, 0.6),
+    0.55, new THREE.Vector3(0,0,0));
+  G.state=STATE.RALLY; G.lastHitBy='cpu'; G.receiver='you'; G.legalBounce=false;
+  SFX.serve();
+}
+
+/* ----------------------------------------------------------------------------
+   SHOT CONSTRUCTION (projectile targeting => reliable, fun rallies)
+   We solve initial velocity to reach a target point in flight time T, then
+   layer spin (omega) on top for Magnus curve + bounce kick.
+---------------------------------------------------------------------------- */
+function solveVelocity(from,target,T){
+  const g=TUNE.GRAVITY;
+  return new THREE.Vector3(
+    (target.x-from.x)/T,
+    ((target.y-from.y)+0.5*g*T*T)/T,
+    (target.z-from.z)/T
+  );
+}
+function aimedShotTo(from,target,power,spin){
+  const pad=PADDLES[G.paddle];
+  let T=TUNE.BASE_FLIGHT-TUNE.POWER_FLIGHT*power;
+  T=Math.max(0.28,Math.min(0.8,T));
+  const v=solveVelocity(from,target,T);
+  bPos.copy(from); bVel.copy(v); bSpin.copy(spin);
+}
+// Higher-level helper for player/ai: aim toward a side with placement + power.
+function aimedShot(from,who,opt){
+  const pad=PADDLES[G.paddle];
+  const power=opt.power;
+  // lateral placement from swipe + paddle archetype control
+  let tx=THREE.MathUtils.clamp((opt.aimX||0),-halfW*0.82,halfW*0.82);
+  let tz=opt.depth!==undefined?opt.depth:-0.6;
+  // smash: deep & flat
+  if(opt.smash){ tz=-halfL*0.78; }
+  const target=new THREE.Vector3(tx, top, who==='you'?Math.min(tz,-0.25):Math.max(tz,0.25));
+  let T=TUNE.BASE_FLIGHT-TUNE.POWER_FLIGHT*power*(pad.speed);
+  if(opt.smash) T*=0.6;
+  T=Math.max(0.26,Math.min(0.82,T));
+  const v=solveVelocity(from,target,T);
+  bPos.copy(from); bVel.copy(v);
+  // spin omega: x-axis spin => top/back, y-axis => sidespin
+  bSpin.set((opt.spinY||0), (opt.spinX||0), 0).multiplyScalar(pad.spin);
+}
+
+/* ----------------------------------------------------------------------------
+   PLAYER CONTACT
+---------------------------------------------------------------------------- */
+function tryPlayerHit(){
+  if(G.hitCooldown>0) return;
+  const p=playerPaddle.position;
+  const dx=Math.abs(bPos.x-p.x), dy=Math.abs(bPos.y-p.y);
+  const nearZ=bPos.z>=TUNE.PLAYER_Z-0.12 && bPos.z<=TUNE.PLAYER_Z+0.30;
+  if(nearZ && bVel.z>0 && dx<TUNE.PADDLE_REACH_X && dy<TUNE.PADDLE_REACH_Y){
+    const pad=PADDLES[G.paddle];
+    // power from charge (held) scaled by archetype
+    const power=(0.45+Math.min(charge,1)*0.85)*pad.power;
+    // swipe velocity -> placement + spin
+    const swipeX=THREE.MathUtils.clamp(paddleVel.x,-3,3);
+    const swipeY=THREE.MathUtils.clamp(-paddleVel.y,-3,3); // up swipe positive
+    const aimX=-swipeX*TUNE.AIM_X_GAIN + bPos.x*0.2;
+    const spinX=swipeX*TUNE.SIDESPIN_GAIN*0.05*pad.spin;      // sidespin (y axis omega)
+    const spinY=swipeY*TUNE.TOPSPIN_GAIN*0.05*pad.spin;       // top/back (x axis omega)
+    const smash=(bPos.y>top+TUNE.SMASH_HEIGHT && charge>0.6 && swipeY<0.6);
+    const from=bPos.clone();
+    aimedShot(from,'you',{power,aimX,depth:-0.55-power*0.25,spinX,spinY,smash});
+    G.lastHitBy='you'; G.receiver='cpu'; G.legalBounce=false; G.hitCooldown=TUNE.HIT_COOLDOWN;
+    // feedback
+    const col=smash?0xcc3b3b:0x9bbf52;
+    spawnSparks(from,col,smash?28:18, smash?3:2.2);
+    SFX.paddle(power);
+    setSpinLabel(spinX,spinY,smash);
+    charge=0;
+  }
+}
+
+function setSpinLabel(sx,sy,smash){
+  G.spinVec.set(sx,sy);
+  let label='Flat';
+  if(smash) label='SMASH';
+  else if(Math.abs(sy)>Math.abs(sx)){ label= sy>0.15?'Topspin': sy<-0.15?'Backspin':'Flat'; }
+  else if(Math.abs(sx)>0.15){ label= sx>0?'Sidespin →':'← Sidespin'; }
+  G.spinLabel=label;
+}
+
+/* ----------------------------------------------------------------------------
+   AI CONTACT + MOVEMENT
+---------------------------------------------------------------------------- */
+function updateAI(dt){
+  const prof=DIFF[G.diff];
+  // Track ball x when ball is on AI side or approaching; otherwise drift to center.
+  let targetX=0;
+  if(bVel.z<0 || bPos.z<0){ targetX=THREE.MathUtils.clamp(bPos.x,-halfW,halfW); }
+  // tracking error grows with difficulty inverse
+  targetX+=(Math.random()-0.5)*prof.error*0.4;
+  aiPaddle.position.x+=THREE.MathUtils.clamp(targetX-aiPaddle.position.x,-prof.track*dt,prof.track*dt);
+  aiPaddle.position.y=THREE.MathUtils.clamp(bPos.z<0?bPos.y:H+0.2, H+0.08, H+0.7);
+
+  // Contact: only after a legal bounce on AI side (ball came over correctly)
+  if(G.state===STATE.RALLY && G.lastHitBy==='you' && G.legalBounce && G.receiver==='cpu'){
+    const nearZ=bPos.z<=TUNE.AI_Z+0.12 && bPos.z>=TUNE.AI_Z-0.30;
+    const dx=Math.abs(bPos.x-aiPaddle.position.x);
+    if(nearZ && bVel.z<0){
+      if(dx<prof.reach && Math.random()>prof.miss){
+        // AI returns
+        const from=bPos.clone();
+        const aimX=(Math.random()-0.5)*halfW*1.2;
+        const smash=(bPos.y>top+0.25 && Math.random()<prof.smash);
+        const spinX=(Math.random()-0.5)*prof.spin*4;
+        const spinY=(0.4+Math.random()*0.6)*prof.spin*4; // ai favors topspin
+        aimedShot(from,'cpu',{power:prof.power*(0.7+Math.random()*0.4),aimX,depth:0.6+Math.random()*0.4,spinX,spinY,smash});
+        G.lastHitBy='cpu'; G.receiver='you'; G.legalBounce=false;
+        spawnSparks(from, smash?0xcc3b3b:0xffd9a0, smash?26:16);
+        SFX.paddle(prof.power);
+      }
+      // if dx too large or miss roll -> AI whiffs, ball continues (player will win on out)
+    }
+  }
+}
+
+/* ----------------------------------------------------------------------------
+   PHYSICS STEP (fixed timestep). Returns nothing; mutates ball state.
+---------------------------------------------------------------------------- */
+function physicsStep(dt){
+  if(G.state!==STATE.RALLY) return;
+  // gravity
+  bVel.y-=TUNE.GRAVITY*dt;
+  // air drag
+  const drag=1-TUNE.AIR_DRAG*dt; bVel.multiplyScalar(drag);
+  // Magnus force: a = MAGNUS * (omega x v)
+  const magnus=new THREE.Vector3().crossVectors(bSpin,bVel).multiplyScalar(TUNE.MAGNUS*dt);
+  bVel.add(magnus);
+  // spin decay
+  bSpin.multiplyScalar(1-TUNE.SPIN_DECAY*dt);
+  // integrate
+  bPos.addScaledVector(bVel,dt);
+  G.hitCooldown=Math.max(0,G.hitCooldown-dt);
+
+  // ---- table bounce ----
+  const onTableX=Math.abs(bPos.x)<=halfW+0.02;
+  const onTableZ=Math.abs(bPos.z)<=halfL+0.02;
+  if(bPos.y-TUNE.BALL_R<=top && bVel.y<0 && onTableX && onTableZ){
+    bPos.y=top+TUNE.BALL_R;
+    bVel.y=-bVel.y*TUNE.RESTITUTION;
+    // tangential friction + spin coupling
+    bVel.x*=TUNE.TABLE_FRICTION; bVel.z*=TUNE.TABLE_FRICTION;
+    // topspin (bSpin.x) kicks ball forward in its travel direction; sidespin (bSpin.y) kicks x
+    bVel.z+= bSpin.x*TUNE.SPIN_TO_SPEED*Math.sign(bVel.z||-1)*0.15 + bSpin.x*0.0;
+    bVel.x+= bSpin.y*TUNE.SPIN_TO_SPEED*0.2;
+    // bounce feeds a little spin back
+    bSpin.x*=0.7; bSpin.y*=0.7;
+    SFX.bounce();
+    spawnSparks(new THREE.Vector3(bPos.x,top,bPos.z),0xffffff,6,1.0);
+    registerBounce(bPos.z>0?'you':'cpu');
+  }
+
+  // ---- net collision ----
+  if(Math.abs(bPos.z)<0.03 && bPos.y<top+TUNE.NET_H && bPos.y>top-0.02 && Math.abs(bPos.x)<halfW+0.03){
+    // hit the net: kill most forward energy, drop on hitter's side
+    bVel.z*=-0.18; bVel.x*=0.4; bVel.y*=0.35;
+    bPos.z+=Math.sign(bVel.z||1)*0.03;
+    SFX.net(); spawnSparks(new THREE.Vector3(bPos.x,bPos.y,0),0x888888,8,1.2);
+  }
+
+  // contacts
+  tryPlayerHit();
+
+  // ---- out of play / dead ball detection ----
+  const dead = bPos.y < top-0.55 ||  // fell well below the table
+               Math.abs(bPos.x) > halfW+1.4 ||
+               Math.abs(bPos.z) > halfL+1.4;
+  if(dead && !G.resolved){ resolvePoint(); }
+}
+
+function registerBounce(side){ // side = where it bounced ('you'/'cpu')
+  if(G.state!==STATE.RALLY || G.resolved) return;
+  if(!G.lastHitBy) return;
+  const hitterSide=G.lastHitBy; // 'you' bounce should be on 'cpu' side
+  if(!G.legalBounce){
+    if(side!==hitterSide){
+      // correct: landed on receiver's side
+      G.legalBounce=true;
+    } else {
+      // fault: ball came back to hitter's own side (net dribble / mishit)
+      awardPoint(G.lastHitBy==='you'?'cpu':'you','fault'); 
+    }
+  } else {
+    // a second bounce already => receiver failed to return
+    awardPoint(G.lastHitBy,'unreturned');
+  }
+}
+
+function resolvePoint(){
+  if(G.resolved) return;
+  // Ball died mid-air / out of bounds.
+  if(G.legalBounce){
+    // shot was good and bounced on receiver side, then went out => receiver missed
+    awardPoint(G.lastHitBy,'unreturned');
+  } else {
+    // never bounced legally => hitter put it out / into net => hitter loses
+    awardPoint(G.lastHitBy==='you'?'cpu':'you','out');
+  }
+}
+
+function awardPoint(winner,reason){
+  if(G.resolved) return; G.resolved=true; G.state=STATE.POINT;
+  if(winner==='you'){ G.scoreYou++; SFX.point(); } else { G.scoreCpu++; SFX.lose(); }
+  G.pointCount++;
+  updateScore();
+  // toast
+  const t=el('toast');
+  t.textContent = winner==='you' ? 'POINT' : 'CPU';
+  t.className='toast show '+(winner==='you'?'pt':'lose');
+  setTimeout(()=>t.className='toast',850);
+  // win check
+  const a=G.scoreYou,b=G.scoreCpu;
+  if((a>=TUNE.WIN_SCORE||b>=TUNE.WIN_SCORE)&&Math.abs(a-b)>=TUNE.WIN_BY){
+    setTimeout(()=>endMatch(a>b),900); return;
+  }
+  // switch server every SERVE_SWITCH points
+  if(G.pointCount%TUNE.SERVE_SWITCH===0) G.server=(G.server==='you')?'cpu':'you';
+  setTimeout(()=>{ if(G.state===STATE.POINT) beginServe(); },1000);
+}
+
+function endMatch(youWon){
+  G.state=STATE.END;
+  showLayer(endL,true);
+  el('endTitle').textContent=youWon?'You Win':'You Lose';
+  el('endTitle').style.color=youWon?'var(--accent)':'var(--accent2)';
+  el('endBrand').textContent=youWon?'Victory':'Defeat';
+  el('endScore').textContent=`${G.scoreYou} — ${G.scoreCpu}`;
+  if(youWon) SFX.win(); else SFX.lose();
+}
+
+/* ----------------------------------------------------------------------------
+   HUD UPDATES
+---------------------------------------------------------------------------- */
+function updateScore(){ el('scoreYou').textContent=G.scoreYou; el('scoreCpu').textContent=G.scoreCpu; updateServeDots(); }
+function updateServeDots(){
+  el('dotYou').classList.toggle('on',G.server==='you');
+  el('dotCpu').classList.toggle('on',G.server==='cpu');
+}
+function updateHUD(){
+  // power meter
+  const pct=Math.min(charge,1)*100;
+  el('pfill').style.width=pct+'%';
+  if(G.state===STATE.SERVE) el('plabel').textContent=G.server==='you'?'Hold & release to serve':'CPU serving…';
+  else el('plabel').textContent= charging?'Charging…':'Hold to charge';
+  // spin indicator: rotate arrow toward spin direction
+  el('spinText').textContent=G.spinLabel;
+  const ang=Math.atan2(G.spinVec.x, -G.spinVec.y); // y=top/back, x=side
+  const g=el('spinG'); g.setAttribute('transform',`rotate(${(ang*180/Math.PI).toFixed(0)} 50 50)`);
+  const heavy=Math.min(1,Math.hypot(G.spinVec.x,G.spinVec.y)/1.2);
+  el('spinArrow').setAttribute('stroke', heavy>0.5?'#cc3b3b':'#2f6e74');
+  el('spinHead').setAttribute('fill', heavy>0.5?'#cc3b3b':'#2f6e74');
+}
+
+/* ----------------------------------------------------------------------------
+   VISUAL UPDATE (paddle from input, ball mesh, trail, camera)
+---------------------------------------------------------------------------- */
+function updatePlayerPaddle(dt){
+  // map mouse to a play region near the player's baseline
+  const rangeX=halfW+0.25;
+  const tx=mouseNX*rangeX + (wasd.r-wasd.l)*0.4;
+  const ty=H+0.34 - mouseNY*0.34 + (wasd.f-wasd.b)*0.0; // higher mouse => higher paddle
+  paddleTarget.set(
+    THREE.MathUtils.clamp(tx,-rangeX,rangeX),
+    THREE.MathUtils.clamp(ty,H+0.04,H+0.66),
+    TUNE.PLAYER_Z
+  );
+  // smooth follow
+  playerPaddle.position.lerp(paddleTarget,Math.min(1,18*dt));
+  // swing velocity (for spin/placement) from frame delta
+  paddleVel.copy(playerPaddle.position).sub(paddlePrev).multiplyScalar(1/Math.max(dt,0.001));
+  paddlePrev.copy(playerPaddle.position);
+  // tilt the blade to suggest swing
+  playerPaddle.rotation.z=THREE.MathUtils.clamp(-paddleVel.x*0.05,-0.5,0.5);
+  playerPaddle.rotation.x=THREE.MathUtils.clamp(paddleVel.y*0.05,-0.5,0.5);
+}
+
+function updateBallVisual(){
+  if(G.state===STATE.SERVE && G.server==='you'){
+    // ball rests on the player paddle until served
+    bPos.set(playerPaddle.position.x, playerPaddle.position.y+TUNE.BALL_R+0.02, playerPaddle.position.z-0.04);
+  }
+  if(G.state===STATE.SERVE && G.server==='cpu'){
+    bPos.set(aiPaddle.position.x, aiPaddle.position.y+TUNE.BALL_R+0.02, aiPaddle.position.z+0.04);
+  }
+  ball.position.copy(bPos);
+  // contact shadow blob follows ball x/z, sits on table or floor
+  const onTable=Math.abs(bPos.x)<=halfW && Math.abs(bPos.z)<=halfL;
+  blob.position.set(bPos.x, (onTable?top:0)+0.002, bPos.z);
+  const hgt=Math.max(0.1, bPos.y-(onTable?top:0));
+  const s=THREE.MathUtils.clamp(1.6-hgt*0.5,0.5,1.8);
+  blob.scale.set(s,s,s);
+  blob.material.opacity=THREE.MathUtils.clamp(0.22-hgt*0.05,0.04,0.22);
+}
+
+function updateTrail(){
+  const t=trail[trailHead%TRAIL_N];
+  t.position.copy(bPos);
+  const active=(G.state===STATE.RALLY);
+  for(let i=0;i<TRAIL_N;i++){
+    const idx=(trailHead-i+TRAIL_N*2)%TRAIL_N;
+    const m=trail[idx];
+    const f=1-i/TRAIL_N;
+    m.material.opacity=active? f*0.5:0;
+    m.scale.setScalar(0.4+f*0.7);
+  }
+  trailHead++;
+}
+
+function updateCamera(dt){
+  // smooth third-person follow that gently tracks ball x
+  const targetX=THREE.MathUtils.clamp(bPos.x*0.35,-0.7,0.7);
+  const desired=camBase.clone(); desired.x=targetX;
+  camera.position.lerp(desired,Math.min(1,2.2*dt));
+  const lookTarget=camLook.clone();
+  lookTarget.x=THREE.MathUtils.clamp(bPos.x*0.4,-0.8,0.8);
+  lookTarget.z=THREE.MathUtils.clamp(bPos.z*0.25,-0.5,0.4);
+  camera.lookAt(lookTarget);
+}
+
+/* ----------------------------------------------------------------------------
+   MAIN LOOP — fixed-step physics accumulator for stable 60fps feel
+---------------------------------------------------------------------------- */
+let last=performance.now()/1000;
+let acc=0; const FIXED=1/120;
+function loop(){
+  requestAnimationFrame(loop);
+  const now=performance.now()/1000;
+  let dt=Math.min(0.05, now-last); last=now;
+
+  if(!G.paused && G.state!==STATE.MENU && G.state!==STATE.PAUSE){
+    // charge while holding
+    if(charging) charge=Math.min(1.2,charge+TUNE.CHARGE_RATE*dt);
+    updatePlayerPaddle(dt);
+    updateAI(dt);
+    // fixed-step physics
+    acc+=dt;
+    while(acc>=FIXED){ physicsStep(FIXED); acc-=FIXED; }
+    updateBallVisual();
+    updateTrail();
+    updateParticles(dt);
+    updateCamera(dt);
+    updateHUD();
+    // gentle ball spin visual
+    ball.rotation.x+=bSpin.x*dt*0.5; ball.rotation.y+=bSpin.y*dt*0.5;
+  } else {
+    updateParticles(dt);
+    // idle camera drift on menu
+    if(G.state===STATE.MENU){
+      const t=now*0.15;
+      camera.position.x=Math.sin(t)*0.6; camera.position.y=camBase.y+Math.sin(t*0.7)*0.1;
+      camera.lookAt(camLook);
+    }
+  }
+  renderer.render(scene,camera);
+}
+
+window.addEventListener('resize',()=>{
+  camera.aspect=window.innerWidth/window.innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
+
+// kick things off
+el('loading').style.display='none';
+toMenu();
+loop();
+</script>
+</body>
+</html>
